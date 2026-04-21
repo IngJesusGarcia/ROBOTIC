@@ -2,7 +2,10 @@ import { useState, useRef, useEffect } from 'react';
 import api from '../api';
 
 export default function AsistenteNEM() {
-  const [historial, setHistorial] = useState([]);
+  const [historial, setHistorial] = useState(() => {
+    const guardado = localStorage.getItem('asistente_nem_historial');
+    return guardado ? JSON.parse(guardado) : [];
+  });
   const [mensaje, setMensaje] = useState('');
   const [cargando, setCargando] = useState(false);
   const endRef = useRef(null);
@@ -10,6 +13,10 @@ export default function AsistenteNEM() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [historial, cargando]);
+
+  useEffect(() => {
+    localStorage.setItem('asistente_nem_historial', JSON.stringify(historial));
+  }, [historial]);
 
   const enviarMensaje = async (e) => {
     e.preventDefault();
@@ -40,6 +47,7 @@ export default function AsistenteNEM() {
   const limpiarChat = () => {
     if(window.confirm('¿Borrar historial del chat actual?')) {
         setHistorial([]);
+        localStorage.removeItem('asistente_nem_historial');
     }
   }
 

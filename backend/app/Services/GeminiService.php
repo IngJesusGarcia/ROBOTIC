@@ -166,7 +166,7 @@ Responde de forma clara, directa, aplicable en clase y constructiva. No uses len
                 'contents' => $contents,
                 'generationConfig' => [
                     'temperature'     => 0.7,
-                    'maxOutputTokens' => 1024,
+                    'maxOutputTokens' => 4096,
                 ],
             ]);
 
@@ -205,7 +205,7 @@ No agregues markdown de bloques de código (```json), solo el raw JSON. Las resp
                 'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                 'generationConfig' => [
                     'temperature'     => 0.7,
-                    'maxOutputTokens' => 1500,
+                    'maxOutputTokens' => 4096,
                     'responseMimeType' => 'application/json',
                 ],
             ]);
