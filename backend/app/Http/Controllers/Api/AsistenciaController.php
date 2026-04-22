@@ -4,99 +4,54 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Asistencia;
-use App\Models\Alumno;
-use App\Models\Grupo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AsistenciaController extends Controller
 {
     /**
-     * Lista asistencias por grupo y fecha
+     * Store bulk attendance.
      */
-    public function index(Request $request)
+    public function storeBulk(Request $request)
     {
         $request->validate([
-            'grupo_id' => 'required|exists:grupos,id',
-            'fecha'    => 'required|date',
-        ]);
-
-        $alumnos = Alumno::where('grupo_id', $request->grupo_id)
-            ->where('activo', true)
-            ->get();
-
-        $asistencias = Asistencia::where('fecha', $request->fecha)
-            ->whereIn('alumno_id', $alumnos->pluck('id'))
-            ->get()
-            ->keyBy('alumno_id');
-
-        $resultado = $alumnos->map(function ($alumno) use ($asistencias, $request) {
-            $asistencia = $asistencias->get($alumno->id);
-            return [
-                'alumno_id'    => $alumno->id,
-                'nombre'       => $alumno->nombre_completo,
-                'asistencia_id'=> $asistencia?->id,
-                'estado'       => $asistencia?->estado ?? 'sin_registro',
-                'observaciones'=> $asistencia?->observaciones,
-            ];
-        });
-
-        return response()->json([
-            'fecha'   => $request->fecha,
-            'grupo'   => Grupo::find($request->grupo_id)?->nombre,
-            'lista'   => $resultado,
-        ]);
-    }
-
-    /**
-     * Bulk insert/update - registra asistencia de todo el grupo
-     */
-    public function bulkStore(Request $request)
-    {
-        $request->validate([
-            'fecha'                => 'required|date',
-            'asistencias'          => 'required|array|min:1',
+            'fecha' => 'required|date',
+            'asistencias' => 'required|array',
             'asistencias.*.alumno_id' => 'required|exists:alumnos,id',
-            'asistencias.*.estado' => 'required|in:presente,falta,retardo',
-            'asistencias.*.observaciones' => 'nullable|string',
+            'asistencias.*.estado' => 'required|in:presente,ausente,retardo,justificado',
         ]);
 
-        $fecha = $request->fecha;
-        $guardados = 0;
-
-        DB::transaction(function () use ($request, $fecha, &$guardados) {
-            foreach ($request->asistencias as $item) {
+        DB::transaction(function () use ($request) {
+            foreach ($request->asistencias as $data) {
                 Asistencia::updateOrCreate(
-                    ['alumno_id' => $item['alumno_id'], 'fecha' => $fecha],
                     [
-                        'estado'        => $item['estado'],
-                        'observaciones' => $item['observaciones'] ?? null,
-                    ]
+                        'alumno_id' => $data['alumno_id'],
+                        'fecha' => $request->fecha,
+                    ],
+                    ['estado' => $data['estado']]
                 );
-                $guardados++;
             }
         });
 
-        return response()->json(['message' => "Asistencia registrada: {$guardados} alumnos.", 'total' => $guardados]);
+        return response()->json(['message' => 'Asistencia guardada correctamente.']);
     }
 
     /**
-     * Porcentaje de asistencia de un alumno
+     * Get attendance by date and group.
      */
-    public function porcentajeAlumno(Alumno $alumno)
+    public function getByDate(Request $request)
     {
-        $total    = $alumno->asistencias()->count();
-        $presentes= $alumno->asistencias()->where('estado', 'presente')->count();
-        $faltas   = $alumno->asistencias()->where('estado', 'falta')->count();
-        $retardos = $alumno->asistencias()->where('estado', 'retardo')->count();
-
-        return response()->json([
-            'alumno'    => $alumno->nombre_completo,
-            'total'     => $total,
-            'presentes' => $presentes,
-            'faltas'    => $faltas,
-            'retardos'  => $retardos,
-            'porcentaje'=> $total > 0 ? round(($presentes / $total) * 100, 1) : 100,
+        $request->validate([
+            'fecha' => 'required|date',
+            'grupo_id' => 'required|exists:grupos,id',
         ]);
+
+        $asistencias = Asistencia::where('fecha', $request->fecha)
+            ->whereHas('alumno', function ($q) use ($request) {
+                $q->where('grupo_id', $request->grupo_id);
+            })
+            ->get();
+
+        return response()->json($asistencias);
     }
 }

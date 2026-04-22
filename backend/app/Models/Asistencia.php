@@ -9,13 +9,8 @@ class Asistencia extends Model
 {
     use HasFactory;
 
-    protected $table    = 'asistencias';
-    protected $fillable = ['alumno_id', 'fecha', 'estado', 'observaciones'];
+    protected $table = 'asistencias';
+    protected $fillable = ['alumno_id', 'fecha', 'estado'];
 
-    protected $casts = ['fecha' => 'date'];
-
-    public function alumno()
-    {
-        return $this->belongsTo(Alumno::class);
-    }
+    public function alumno() { return $this->belongsTo(Alumno::class); }
 }

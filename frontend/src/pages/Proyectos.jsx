@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
+import ConfirmModal from '../components/ConfirmModal';
 
 const EMPTY_PROY = { grupo_id: '', nombre: '', descripcion: '', fecha_entrega: '' };
 const EMPTY_RUB  = { criterio: '', nivel: 'Excelente', descripcion: '', puntos_maximos: 10 };
@@ -17,6 +18,8 @@ export default function Proyectos() {
   const [error, setError]         = useState('');
   const [success, setSuccess]     = useState('');
   const [filtroGrupo, setFiltro]  = useState('');
+  const [confirmDelete, setConfirmDelete] = useState({ isOpen: false, id: null });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => { api.get('/grupos').then(r => setGrupos(r.data)); }, []);
   const cargar = () => {
@@ -50,11 +53,22 @@ export default function Proyectos() {
     finally { setSaving(false); }
   };
 
-  const eliminarRubrica = async (rubId) => {
-    if (!confirm('¿Eliminar esta rúbrica?')) return;
-    await api.delete(`/rubricas/${rubId}`);
-    const r = await api.get(`/proyectos/${selProy.id}`);
-    setSelProy(r.data);
+  const handleDeleteClick = (id) => {
+      setConfirmDelete({ isOpen: true, id });
+  };
+
+  const confirmEliminarRubrica = async () => {
+      setIsDeleting(true);
+      try {
+          await api.delete(`/rubricas/${confirmDelete.id}`);
+          const r = await api.get(`/proyectos/${selProy.id}`);
+          setSelProy(r.data);
+          setConfirmDelete({ isOpen: false, id: null });
+      } catch {
+          alert("Error al eliminar");
+      } finally {
+          setIsDeleting(false);
+      }
   };
 
   const abrirRubricas = async (proy) => {
@@ -164,7 +178,7 @@ export default function Proyectos() {
                         <td><span className="badge badge-blue">{r.nivel}</span></td>
                         <td style={{fontSize:'12px',color:'var(--text-secondary)'}}>{r.descripcion||'—'}</td>
                         <td style={{fontWeight:700,color:'var(--accent-light)'}}>{r.puntos_maximos}</td>
-                        <td><button className="btn btn-danger btn-sm" onClick={() => eliminarRubrica(r.id)}>🗑</button></td>
+                        <td><button className="btn btn-danger btn-sm" onClick={() => handleDeleteClick(r.id)}>🗑</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -209,6 +223,14 @@ export default function Proyectos() {
           </div>
         </div>
       )}
+      <ConfirmModal 
+          isOpen={confirmDelete.isOpen}
+          onClose={() => setConfirmDelete({ isOpen: false, id: null })}
+          onConfirm={confirmEliminarRubrica}
+          loading={isDeleting}
+          title="¿Eliminar Rúbrica?"
+          message="Esta acción no se puede deshacer."
+      />
     </div>
   );
 }

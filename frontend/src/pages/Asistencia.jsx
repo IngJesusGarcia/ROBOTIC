@@ -1,163 +1,134 @@
-import { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import useSchoolStore from '../store';
 import api from '../api';
+import { Save, Calendar } from 'lucide-react';
 
-export default function Asistencia() {
-  const [grupos, setGrupos]     = useState([]);
-  const [grupo, setGrupo]       = useState('');
-  const [fecha, setFecha]       = useState(new Date().toISOString().split('T')[0]);
-  const [lista, setLista]       = useState([]);
-  const [loading, setLoading]   = useState(false);
-  const [saving, setSaving]     = useState(false);
-  const [success, setSuccess]   = useState('');
-  const [error, setError]       = useState('');
+const Asistencia = () => {
+    const { groups, selectedGroup, setSelectedGroup, fetchGroups } = useSchoolStore();
+    const [alumnos, setAlumnos] = useState([]);
+    const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
+    const [asistencias, setAsistencias] = useState({});
+    const [saving, setSaving] = useState(false);
 
-  useEffect(() => { api.get('/grupos').then(r => setGrupos(r.data)); }, []);
+    useEffect(() => { if (groups.length === 0) fetchGroups(); }, []);
 
-  const cargarLista = async () => {
-    if (!grupo || !fecha) return;
-    setLoading(true); setError('');
-    try {
-      const r = await api.get('/asistencias', { params: { grupo_id: grupo, fecha } });
-      setLista(r.data.lista.map(a => ({ ...a, estado: a.estado === 'sin_registro' ? 'presente' : a.estado })));
-    } catch {
-      setError('No se pudo cargar la lista.');
-    } finally { setLoading(false); }
-  };
+    useEffect(() => {
+        if (selectedGroup) {
+            fetchAlumnos();
+            fetchAsistenciaExistente();
+        }
+    }, [selectedGroup, fecha]);
 
-  const marcarTodos = (estado) => setLista(lista.map(a => ({ ...a, estado })));
+    const fetchAlumnos = async () => {
+        const resp = await api.get(`/alumnos?grupo_id=${selectedGroup.id}`);
+        setAlumnos(resp.data);
+        // Default state: all present
+        const defaultAsis = {};
+        resp.data.forEach(al => defaultAsis[al.id] = 'presente');
+        setAsistencias(prev => ({ ...defaultAsis, ...prev }));
+    };
 
-  const cambiarEstado = (alumnoId, estado) =>
-    setLista(lista.map(a => a.alumno_id === alumnoId ? { ...a, estado } : a));
+    const fetchAsistenciaExistente = async () => {
+        const resp = await api.get(`/asistencias?grupo_id=${selectedGroup.id}&fecha=${fecha}`);
+        const exist = {};
+        resp.data.forEach(sis => exist[sis.alumno_id] = sis.estado);
+        setAsistencias(prev => ({ ...prev, ...exist }));
+    };
 
-  const guardar = async () => {
-    if (lista.length === 0) return;
-    setSaving(true); setError('');
-    try {
-      await api.post('/asistencias/bulk', {
-        fecha,
-        asistencias: lista.map(a => ({ alumno_id: a.alumno_id, estado: a.estado })),
-      });
-      setSuccess(`✅ Asistencia guardada — ${lista.length} alumnos.`);
-      setTimeout(() => setSuccess(''), 4000);
-    } catch {
-      setError('Error al guardar asistencia.');
-    } finally { setSaving(false); }
-  };
+    const handleStatusChange = (alumnoId, estado) => {
+        setAsistencias({ ...asistencias, [alumnoId]: estado });
+    };
 
-  const stats = {
-    presentes: lista.filter(a => a.estado === 'presente').length,
-    faltas:    lista.filter(a => a.estado === 'falta').length,
-    retardos:  lista.filter(a => a.estado === 'retardo').length,
-  };
+    const saveAsistencia = async () => {
+        setSaving(true);
+        const payload = {
+            fecha,
+            asistencias: Object.keys(asistencias).map(id => ({
+                alumno_id: id,
+                estado: asistencias[id]
+            }))
+        };
+        await api.post('/asistencias/bulk', payload);
+        setSaving(false);
+        alert('Asistencia guardada correctamente');
+    };
 
-  return (
-    <div>
-      {success && <div className="alert alert-success">{success}</div>}
-      {error   && <div className="alert alert-error">⚠ {error}</div>}
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h2 className="text-3xl font-bold text-white">Asistencia</h2>
+                    <p className="text-gray-400">Pase de lista masivo</p>
+                </div>
 
-      <div className="page-toolbar">
-        <div>
-          <h2 style={{ fontSize: '22px', fontWeight: 700 }}>Registro de Asistencia</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Registro rápido por grupo</p>
+                <div className="flex flex-wrap items-center gap-4 w-full md:w-auto">
+                    <input 
+                        type="date"
+                        className="bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none text-white"
+                        value={fecha}
+                        onChange={e => setFecha(e.target.value)}
+                    />
+                    
+                    <select 
+                        className="bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none min-w-[200px]"
+                        value={selectedGroup?.id || ''}
+                        onChange={(e) => setSelectedGroup(groups.find(g => g.id === parseInt(e.target.value)))}
+                    >
+                        <option value="">Selecciona un grupo</option>
+                        {groups.map(g => (
+                            <option key={g.id} value={g.id}>{g.nombre} - {g.materia}</option>
+                        ))}
+                    </select>
+
+                    <button 
+                        onClick={saveAsistencia}
+                        disabled={!selectedGroup || saving}
+                        className={`flex items-center gap-2 px-6 py-3 font-bold rounded-xl transition-all shadow-lg 
+                            ${selectedGroup ? 'bg-green-600 hover:bg-green-500 text-white shadow-green-600/20' : 'bg-gray-700 text-gray-500 cursor-not-allowed'}`}
+                    >
+                        <Save size={20} /> {saving ? 'Guardando...' : 'Guardar Todo'}
+                    </button>
+                </div>
+            </div>
+
+            {selectedGroup ? (
+                <div className="glass overflow-hidden rounded-3xl p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {alumnos.map((alumno) => (
+                            <div key={alumno.id} className="bg-gray-800/40 p-5 rounded-2xl flex items-center justify-between border border-gray-800 shadow-lg">
+                                <span className="font-medium text-white truncate max-w-[150px]">{alumno.nombre}</span>
+                                <div className="flex gap-1">
+                                    {[
+                                        { val: 'presente', label: 'P', color: 'bg-green-600' },
+                                        { val: 'ausente', label: 'A', color: 'bg-red-600' },
+                                        { val: 'retardo', label: 'R', color: 'bg-yellow-600' },
+                                        { val: 'justificado', label: 'J', color: 'bg-blue-600' }
+                                    ].map(opt => (
+                                        <button
+                                            key={opt.val}
+                                            onClick={() => handleStatusChange(alumno.id, opt.val)}
+                                            className={`w-8 h-8 rounded-lg text-xs font-bold transition-all
+                                                ${asistencias[alumno.id] === opt.val 
+                                                    ? `${opt.color} text-white shadow-lg` 
+                                                    : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}
+                                            title={opt.val}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            ) : (
+                <div className="glass p-12 text-center rounded-2xl border-2 border-dashed border-gray-800">
+                    <Calendar size={48} className="mx-auto text-gray-700 mb-4" />
+                    <h3 className="text-xl font-bold text-gray-500">Selecciona un grupo para pasar asistencia</h3>
+                </div>
+            )}
         </div>
-        {lista.length > 0 && (
-          <button className="btn btn-primary" onClick={guardar} disabled={saving}>
-            {saving ? '💾 Guardando...' : `💾 Guardar Asistencia (${lista.length})`}
-          </button>
-        )}
-      </div>
+    );
+};
 
-      {/* Selector */}
-      <div className="card" style={{ marginBottom: '20px' }}>
-        <div className="grid-2">
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Grupo</label>
-            <select className="form-control" value={grupo} onChange={e => setGrupo(e.target.value)}>
-              <option value="">Seleccionar grupo...</option>
-              {grupos.map(g => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-            </select>
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Fecha</label>
-            <input type="date" className="form-control" value={fecha} onChange={e => setFecha(e.target.value)} />
-          </div>
-        </div>
-        <div style={{ marginTop: '16px', display: 'flex', gap: '10px' }}>
-          <button className="btn btn-primary" onClick={cargarLista} disabled={!grupo || !fecha || loading}>
-            {loading ? '⏳ Cargando...' : '📋 Cargar Lista'}
-          </button>
-        </div>
-      </div>
-
-      {/* Lista de alumnos */}
-      {lista.length > 0 && (
-        <>
-          {/* Stats rápidas */}
-          <div className="stats-grid" style={{ gridTemplateColumns: '1fr 1fr 1fr', marginBottom: '16px' }}>
-            <div className="stat-card">
-              <div className="stat-icon green">✅</div>
-              <div><div className="stat-value" style={{ color: 'var(--success)' }}>{stats.presentes}</div><div className="stat-label">Presentes</div></div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-icon red">❌</div>
-              <div><div className="stat-value" style={{ color: 'var(--danger)' }}>{stats.faltas}</div><div className="stat-label">Faltas</div></div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-icon orange">⏰</div>
-              <div><div className="stat-value" style={{ color: 'var(--warning)' }}>{stats.retardos}</div><div className="stat-label">Retardos</div></div>
-            </div>
-          </div>
-
-          {/* Botones "Marcar todos" */}
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Marcar todos:</span>
-            <button className="asistencia-btn presente active" onClick={() => marcarTodos('presente')}>✅ Todos presentes</button>
-            <button className="asistencia-btn falta active" onClick={() => marcarTodos('falta')}>❌ Todos ausentes</button>
-          </div>
-
-          {/* Tabla de asistencia */}
-          <div className="card">
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Alumno</th>
-                    <th>Estado de Asistencia</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lista.map((a, i) => (
-                    <tr key={a.alumno_id}>
-                      <td style={{ color: 'var(--text-muted)', width: '40px' }}>{i + 1}</td>
-                      <td style={{ fontWeight: 600 }}>{a.nombre}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          {['presente', 'falta', 'retardo'].map(estado => (
-                            <button
-                              key={estado}
-                              className={`asistencia-btn ${estado}${a.estado === estado ? ' active' : ''}`}
-                              onClick={() => cambiarEstado(a.alumno_id, estado)}
-                            >
-                              {estado === 'presente' ? '✅' : estado === 'falta' ? '❌' : '⏰'} {estado.charAt(0).toUpperCase() + estado.slice(1)}
-                            </button>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
-            <button className="btn btn-primary btn-lg" onClick={guardar} disabled={saving}>
-              {saving ? '💾 Guardando...' : `💾 Guardar Asistencia de ${lista.length} Alumnos`}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+export default Asistencia;

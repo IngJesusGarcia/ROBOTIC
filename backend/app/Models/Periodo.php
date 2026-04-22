@@ -9,31 +9,11 @@ class Periodo extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['grupo_id', 'nombre', 'tipo', 'activo', 'fecha_inicio', 'fecha_fin'];
+    protected $fillable = ['grupo_id', 'nombre', 'tipo', 'fecha_inicio', 'fecha_fin', 'orden', 'activo'];
 
-    protected $casts = [
-        'activo' => 'boolean',
-        'fecha_inicio' => 'date',
-        'fecha_fin' => 'date'
-    ];
-
-    public function grupo()
-    {
-        return $this->belongsTo(Grupo::class);
-    }
-
-    public function evaluacionesPeriodo()
-    {
-        return $this->hasMany(EvaluacionPeriodo::class);
-    }
-
-    public function calificaciones()
-    {
-        return $this->hasMany(Calificacion::class);
-    }
-
-    public function formasEvaluar()
-    {
-        return $this->hasMany(FormaEvaluar::class);
-    }
+    public function grupo() { return $this->belongsTo(Grupo::class); }
+    public function evaluacionesPeriodo() { return $this->hasMany(EvaluacionPeriodo::class); }
+    public function formasEvaluar() { return $this->hasMany(FormaEvaluar::class); }
+    public function calificaciones() { return $this->hasMany(Calificacion::class); }
+    public function resultadosFinales() { return $this->hasMany(ResultadoFinal::class); }
 }

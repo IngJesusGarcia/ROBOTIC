@@ -10,15 +10,7 @@ class Planeacion extends Model
     use HasFactory;
 
     protected $table = 'planeaciones';
+    protected $fillable = ['grupo_id', 'materia', 'grado', 'tema', 'inicio', 'desarrollo', 'cierre', 'estatus', 'fecha'];
 
-    protected $fillable = ['grupo_id', 'materia', 'grado', 'tema', 'inicio', 'desarrollo', 'cierre', 'fecha', 'estatus'];
-
-    protected $casts = [
-        'fecha' => 'date',
-    ];
-
-    public function grupo()
-    {
-        return $this->belongsTo(Grupo::class);
-    }
+    public function grupo() { return $this->belongsTo(Grupo::class); }
 }

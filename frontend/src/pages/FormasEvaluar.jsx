@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
+import ConfirmModal from '../components/ConfirmModal';
 
 export default function FormasEvaluar() {
   const [grupos, setGrupos] = useState([]);
@@ -14,6 +15,8 @@ export default function FormasEvaluar() {
   const [formas, setFormas] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingIA, setLoadingIA] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState({ isOpen: false, id: null });
+  const [isDeleting, setIsDeleting] = useState(false);
   
   const [form, setForm] = useState({ tipo: 'examen', nombre: 'Examen', porcentaje: 0 });
 
@@ -100,12 +103,20 @@ export default function FormasEvaluar() {
     }
   };
 
-  const eliminarForma = async (id) => {
+  const handleDeleteClick = (id) => {
+      setConfirmDelete({ isOpen: true, id });
+  };
+
+  const confirmEliminarForma = async () => {
+      setIsDeleting(true);
       try {
-          await api.delete(`/formas-evaluar/${id}`);
+          await api.delete(`/formas-evaluar/${confirmDelete.id}`);
           cargarFormas();
+          setConfirmDelete({ isOpen: false, id: null });
       } catch {
           alert("Error al eliminar");
+      } finally {
+          setIsDeleting(false);
       }
   };
 
@@ -120,6 +131,8 @@ export default function FormasEvaluar() {
       if (!g) return;
 
       if(currentTotal > 0) {
+          // Usamos el confirm nativo aquí solo por simplicidad de este flujo secundario, 
+          // pero el principal de borrado ya está corregido.
           if(!window.confirm("Se recomienda sugerir con la lista vacía. ¿Continuar y rellenar porcentaje restante?")) return;
       }
 
@@ -276,6 +289,14 @@ export default function FormasEvaluar() {
               </div>
           </div>
       )}
+      <ConfirmModal 
+          isOpen={confirmDelete.isOpen}
+          onClose={() => setConfirmDelete({ isOpen: false, id: null })}
+          onConfirm={confirmEliminarForma}
+          loading={isDeleting}
+          title="¿Eliminar Criterio?"
+          message="Esta acción no se puede deshacer."
+      />
     </div>
   );
 }

@@ -61,7 +61,7 @@ class GeminiService
     /**
      * Genera texto formal de incidencia escolar usando Gemini
      */
-    public function generarTextoIncidencia(string $nombreAlumno, string $tipo, string $motivo, string $gravedad): string
+    public function generarIncidencia(string $nombreAlumno, string $tipo, string $motivo, string $gravedad): string
     {
         $tipoTexto = match($tipo) {
             'conducta' => 'problema de conducta',

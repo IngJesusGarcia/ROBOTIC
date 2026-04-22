@@ -3,93 +3,86 @@
 <head>
     <meta charset="UTF-8">
     <style>
-        body { font-family: Arial, sans-serif; font-size: 12px; color: #1a1a2e; margin: 20px; }
-        .header { text-align: center; border-bottom: 3px solid #6c63ff; padding-bottom: 10px; margin-bottom: 20px; }
-        .header h1 { color: #6c63ff; font-size: 20px; margin: 0; }
-        .header p { margin: 4px 0; color: #555; }
-        .info-grid { display: table; width: 100%; margin-bottom: 20px; }
-        .info-item { display: table-cell; padding: 8px; background: #f4f4f4; border-radius: 4px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th { background: #6c63ff; color: white; padding: 8px; text-align: left; }
-        td { padding: 6px 8px; border-bottom: 1px solid #eee; }
-        tr:nth-child(even) { background: #f9f9f9; }
-        .promedio-box { background: #6c63ff; color: white; padding: 15px; text-align: center; border-radius: 8px; margin-top: 20px; }
-        .promedio-box h2 { margin: 0; font-size: 28px; }
-        .alert { background: #ffe0e0; padding: 10px; border-left: 4px solid #e53e3e; margin-top: 15px; }
-        .badge { padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; }
-        .badge-ok { background: #c6f6d5; color: #276749; }
-        .badge-warn { background: #fefcbf; color: #975a16; }
-        .badge-danger { background: #fed7d7; color: #9b2c2c; }
-        .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #999; border-top: 1px solid #eee; padding-top: 10px; }
+        body { font-family: Arial, sans-serif; font-size: 12px; color: #333; margin: 30px; }
+        .header { text-align: center; border-bottom: 2px solid #3b82f6; padding-bottom: 10px; margin-bottom: 20px; }
+        .header h1 { color: #1e3a8a; font-size: 24px; margin: 0; }
+        .student-info { margin-bottom: 30px; width: 100%; }
+        .student-info td { padding: 5px; }
+        table.grades { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        table.grades th { background: #f3f4f6; color: #1f2937; padding: 10px; text-align: left; border: 1px solid #d1d5db; }
+        table.grades td { padding: 10px; border: 1px solid #d1d5db; }
+        .final-score { margin-top: 30px; background: #eff6ff; padding: 20px; border-radius: 10px; border: 1px solid #bfdbfe; text-align: center; }
+        .final-score h2 { margin: 0; color: #1d4ed8; font-size: 32px; }
+        .ia-box { margin-top: 20px; padding: 15px; background: #f9fafb; border-radius: 8px; font-style: italic; color: #4b5563; border-left: 4px solid #10b981; }
+        .footer { margin-top: 50px; border-top: 1px solid #eee; padding-top: 20px; }
+        .signatures { margin-top: 80px; width: 100%; }
+        .signature-line { border-top: 1px solid #333; width: 200px; margin: 0 auto; padding-top: 5px; text-align: center; font-size: 10px; }
     </style>
 </head>
 <body>
-<div class="header">
-    <h1>📋 Boleta de Calificaciones</h1>
-    <p>{{ config('app.name') }} — {{ $fecha }}</p>
-</div>
+    <div class="header">
+        <h1>Boleta de Calificaciones</h1>
+        <p>Sistema Escolar de Robótica e Informática</p>
+    </div>
 
-<table style="margin-bottom:15px;">
-    <tr>
-        <td><strong>Alumno:</strong> {{ $alumno->nombre_completo }}</td>
-        <td><strong>Grupo:</strong> {{ $alumno->grupo?->nombre }}</td>
-    </tr>
-    <tr>
-        <td><strong>Materia:</strong> {{ $alumno->grupo?->materia }}</td>
-        <td><strong>% Asistencia:</strong> {{ $alumno->porcentaje_asistencia }}%</td>
-    </tr>
-    <tr>
-        <td><strong>Tutor:</strong> {{ $alumno->nombre_padre ?? 'N/A' }}</td>
-        <td><strong>Ciclo:</strong> {{ $alumno->grupo?->ciclo_escolar }}</td>
-    </tr>
-</table>
-
-<h3>Calificaciones por criterio:</h3>
-<table>
-    <thead>
+    <table class="student-info">
         <tr>
-            <th>Criterio</th>
-            <th>Periodo</th>
-            <th>Porcentaje</th>
-            <th>Calificación</th>
-            <th>Ponderado</th>
+            <td><strong>Alumno:</strong> {{ $alumno->nombre }}</td>
+            <td><strong>Grupo:</strong> {{ $grupo->nombre }}</td>
         </tr>
-    </thead>
-    <tbody>
-        @foreach($alumno->calificaciones as $cal)
         <tr>
-            <td>{{ $cal->evaluacion?->nombre }}</td>
-            <td>{{ $cal->evaluacion?->periodo ?? '—' }}</td>
-            <td>{{ $cal->evaluacion?->porcentaje }}%</td>
-            <td>{{ $cal->valor }}</td>
-            <td>{{ round($cal->valor * ($cal->evaluacion?->porcentaje / 100), 2) }}</td>
+            <td><strong>Materia:</strong> {{ $grupo->materia }}</td>
+            <td><strong>Periodo:</strong> {{ $periodo->nombre }}</td>
         </tr>
-        @endforeach
-    </tbody>
-</table>
+    </table>
 
-<div class="promedio-box">
-    <p style="margin:0;">PROMEDIO FINAL</p>
-    <h2>{{ $alumno->promedio }}</h2>
-    @if($alumno->promedio >= 8)
-        <span style="background:rgba(255,255,255,0.3); padding:3px 10px; border-radius:10px;">Aprobado ✓</span>
-    @elseif($alumno->promedio >= 6)
-        <span style="background:rgba(255,255,255,0.3); padding:3px 10px; border-radius:10px;">Regular</span>
-    @else
-        <span style="background:rgba(255,255,255,0.3); padding:3px 10px; border-radius:10px;">En riesgo ⚠</span>
+    <table class="grades">
+        <thead>
+            <tr>
+                <th>Criterio / Evaluación</th>
+                <th style="text-align: center; width: 100px;">Calificación</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($desglose as $item)
+            <tr>
+                <td>{{ $item['nombre'] }}</td>
+                <td style="text-align: center; font-weight: bold;">{{ $item['valor'] }}</td>
+            </tr>
+            @endforeach
+            @if(count($desglose) == 0)
+            <tr>
+                <td colspan="2" style="text-align: center; color: #999;">No hay calificaciones registradas para este periodo.</td>
+            </tr>
+            @endif
+        </tbody>
+    </table>
+
+    <div class="final-score">
+        <p style="margin: 0; color: #6b7280; font-weight: bold; text-transform: uppercase;">Promedio Final</p>
+        <h2>{{ $promedio }}</h2>
+    </div>
+
+    @if($resultado && $resultado->explicacion)
+    <div class="ia-box">
+        <strong>Retroalimentación IA:</strong><br>
+        {{ $resultado->explicacion }}
+    </div>
     @endif
-</div>
 
-@if($alumno->promedio < 6 || $alumno->porcentaje_asistencia < 70)
-<div class="alert">
-    ⚠ Este alumno requiere atención:
-    @if($alumno->promedio < 6) promedio bajo ({{ $alumno->promedio }}) @endif
-    @if($alumno->porcentaje_asistencia < 70) asistencia insuficiente ({{ $alumno->porcentaje_asistencia }}%) @endif
-</div>
-@endif
+    <table class="signatures">
+        <tr>
+            <td style="text-align: center;">
+                <div class="signature-line">Firma del Docente</div>
+            </td>
+            <td style="text-align: center;">
+                <div class="signature-line">Firma del Padre de Familia</div>
+            </td>
+        </tr>
+    </table>
 
-<div class="footer">
-    Generado el {{ $fecha }} — Sistema Escolar de Robótica e Informática
-</div>
+    <div class="footer" style="text-align: center; font-size: 10px; color: #9ca3af;">
+        Generado el {{ date('d/m/Y H:i') }}
+    </div>
 </body>
 </html>

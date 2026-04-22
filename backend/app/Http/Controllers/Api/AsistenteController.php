@@ -8,15 +8,25 @@ use Illuminate\Http\Request;
 
 class AsistenteController extends Controller
 {
-    public function chat(Request $request, GeminiService $gemini)
+    protected $gemini;
+
+    public function __construct(GeminiService $gemini)
+    {
+        $this->gemini = $gemini;
+    }
+
+    public function chat(Request $request)
     {
         $request->validate([
             'mensaje' => 'required|string',
-            'historial' => 'array',
+            'historial' => 'array'
         ]);
 
-        $respuesta = $gemini->chatNEM($request->mensaje, $request->historial ?? []);
-        
+        $respuesta = $this->gemini->chatNEM(
+            $request->mensaje,
+            $request->historial ?? []
+        );
+
         return response()->json(['respuesta' => $respuesta]);
     }
 }

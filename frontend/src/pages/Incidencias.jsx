@@ -1,299 +1,240 @@
-import { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import useSchoolStore from '../store';
 import api from '../api';
+import { AlertTriangle, Send, CheckCircle, MessageCircle, Trash2 } from 'lucide-react';
+import ConfirmModal from '../components/ConfirmModal';
 
-const TIPOS = [
-  { value: 'conducta', label: '😤 Conducta',     color: 'badge-red' },
-  { value: 'retardo',  label: '⏰ Retardo',       color: 'badge-yellow' },
-  { value: 'tarea',    label: '📚 Tarea',         color: 'badge-blue' },
-  { value: 'otro',     label: '📌 Otro',          color: 'badge-gray' },
-];
-const GRAVEDADES = [
-  { value: 'leve',  label: 'Leve',  bg: 'rgba(16,185,129,0.2)',  color: '#34d399' },
-  { value: 'media', label: 'Media', bg: 'rgba(245,158,11,0.2)',  color: '#fbbf24' },
-  { value: 'grave', label: 'Grave', bg: 'rgba(239,68,68,0.2)',   color: '#f87171' },
-];
+const Incidencias = () => {
+    const { groups, selectedGroup, setSelectedGroup, fetchGroups } = useSchoolStore();
+    const [alumnos, setAlumnos] = useState([]);
+    const [incidencias, setIncidencias] = useState([]);
+    const [showModal, setShowModal] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState({ isOpen: false, id: null });
+    const [isDeleting, setIsDeleting] = useState(false);
+    
+    const [formData, setFormData] = useState({
+        alumno_id: '',
+        tipo: 'conducta',
+        motivo: '',
+        gravedad: 'leve',
+        fecha: new Date().toISOString().split('T')[0]
+    });
 
-export default function Incidencias() {
-  const [tab, setTab]               = useState('nueva');
-  const [alumnos, setAlumnos]       = useState([]);
-  const [grupos, setGrupos]         = useState([]);
-  const [incidencias, setIncidencias] = useState([]);
-  const [loading, setLoading]       = useState(false);
+    useEffect(() => { fetchGroups(); fetchIncidencias(); }, []);
 
-  // Formulario nueva incidencia
-  const [form, setForm] = useState({
-    alumno_id: '', tipo: 'conducta', gravedad: 'leve',
-    motivo: '', descripcion_ia: '', fecha: new Date().toISOString().split('T')[0],
-  });
-  const [generando, setGenerando]   = useState(false);
-  const [saving, setSaving]         = useState(false);
-  const [error, setError]           = useState('');
-  const [success, setSuccess]       = useState('');
-  const [filtroGrupo, setFiltroGrupo] = useState('');
-  const [alumnoSel, setAlumnoSel]   = useState(null);
+    useEffect(() => {
+        if (selectedGroup) fetchAlumnos();
+    }, [selectedGroup]);
 
-  useEffect(() => {
-    api.get('/grupos').then(r => setGrupos(r.data));
-    api.get('/alumnos').then(r => setAlumnos(r.data));
-  }, []);
+    const fetchAlumnos = async () => {
+        const resp = await api.get(`/alumnos?grupo_id=${selectedGroup.id}`);
+        setAlumnos(resp.data);
+    };
 
-  const cargarIncidencias = () => {
-    setLoading(true);
-    const params = filtroGrupo ? { grupo_id: filtroGrupo } : {};
-    api.get('/incidencias', { params }).then(r => { setIncidencias(r.data.data || r.data); setLoading(false); });
-  };
+    const fetchIncidencias = async () => {
+        const resp = await api.get('/incidencias');
+        setIncidencias(resp.data);
+    };
 
-  useEffect(() => { if (tab === 'lista') cargarIncidencias(); }, [tab, filtroGrupo]);
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+            await api.post('/incidencias', formData);
+            setShowModal(false);
+            fetchIncidencias();
+            setFormData({ ...formData, motivo: '' });
+        } catch (err) {
+            alert('Error al registrar incidencia');
+        }
+        setLoading(false);
+    };
 
-  const generarIA = async () => {
-    if (!form.alumno_id || !form.motivo.trim()) {
-      setError('Selecciona un alumno y escribe el motivo primero.'); return;
-    }
-    setGenerando(true); setError('');
-    try {
-      const r = await api.post('/incidencias/generar-texto-ia', {
-        alumno_id: form.alumno_id,
-        tipo:      form.tipo,
-        gravedad:  form.gravedad,
-        motivo:    form.motivo,
-      });
-      setForm(prev => ({ ...prev, descripcion_ia: r.data.texto }));
-    } catch { setError('Error al conectar con Gemini. Verifica tu API key.'); }
-    finally { setGenerando(false); }
-  };
+    const sendWhatsApp = (incidencia) => {
+        const telefono = incidencia.alumno.telefono_padre;
+        if (!telefono) return alert('No hay teléfono registrado para el tutor');
 
-  const guardar = async (e) => {
-    e.preventDefault();
-    if (!form.descripcion_ia.trim()) { setError('Genera o escribe el texto del mensaje primero.'); return; }
-    setSaving(true); setError('');
-    try {
-      await api.post('/incidencias', form);
-      setSuccess('✅ Incidencia registrada correctamente.');
-      setForm({ alumno_id: '', tipo: 'conducta', gravedad: 'leve', motivo: '', descripcion_ia: '', fecha: new Date().toISOString().split('T')[0] });
-      setAlumnoSel(null);
-      setTimeout(() => setSuccess(''), 5000);
-    } catch (err) { setError(err.response?.data?.message || 'Error al guardar.'); }
-    finally { setSaving(false); }
-  };
+        const texto = encodeURIComponent(incidencia.descripcion_ia || incidencia.motivo);
+        const url = `https://wa.me/${telefono}?text=${texto}`;
+        
+        window.open(url, '_blank');
+        
+        // Registrar envío
+        api.post(`/incidencias/${incidencia.id}/whatsapp-sent`).then(() => fetchIncidencias());
+    };
 
-  const abrirWhatsApp = async (inc) => {
-    const tel    = inc.alumno?.telefono_padre?.replace(/[^0-9]/g, '');
-    const mensaje= inc.descripcion_ia || inc.motivo;
-    if (!tel) { alert('Este alumno no tiene teléfono registrado.'); return; }
-    const url = `https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`;
-    window.open(url, '_blank');
-    await api.patch(`/incidencias/${inc.id}/marcar-enviado`);
-    cargarIncidencias();
-  };
+    const handleDeleteClick = (id) => {
+        setConfirmDelete({ isOpen: true, id });
+    };
 
-  const alumnosFiltrados = filtroGrupo ? alumnos.filter(a => a.grupo_id == filtroGrupo) : alumnos;
+    const confirmDeleteIncidencia = async () => {
+        setIsDeleting(true);
+        try {
+            await api.delete(`/incidencias/${confirmDelete.id}`);
+            fetchIncidencias();
+            setConfirmDelete({ isOpen: false, id: null });
+        } catch (err) {
+            alert('Error al eliminar');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
-  // Cuando cambia el alumno, lo buscamos para tener su teléfono en el form
-  const onAlumnoChange = (alumnoId) => {
-    setForm(prev => ({ ...prev, alumno_id: alumnoId }));
-    setAlumnoSel(alumnos.find(a => a.id == alumnoId) || null);
-  };
-
-  return (
-    <div>
-      {success && <div className="alert alert-success">{success}</div>}
-      {error   && <div className="alert alert-error">⚠ {error}</div>}
-
-      {/* Tabs */}
-      <div style={{ display:'flex', gap:'8px', marginBottom:'24px' }}>
-        <button className={`btn ${tab==='nueva' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab('nueva')}>⚡ Nueva Incidencia</button>
-        <button className={`btn ${tab==='lista' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab('lista')}>📋 Historial</button>
-      </div>
-
-      {/* ─── TAB: NUEVA INCIDENCIA ─── */}
-      {tab === 'nueva' && (
-        <form onSubmit={guardar}>
-          <div className="grid-2" style={{ alignItems:'start' }}>
-            {/* Columna izquierda: datos */}
-            <div>
-              <div className="card" style={{ marginBottom:'16px' }}>
-                <div className="card-title">👤 1. Seleccionar Alumno</div>
-                <div className="form-group">
-                  <label className="form-label">Filtrar por grupo</label>
-                  <select className="form-control" value={filtroGrupo} onChange={e => setFiltroGrupo(e.target.value)}>
-                    <option value="">Todos los grupos</option>
-                    {grupos.map(g => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-                  </select>
+    return (
+        <div className="space-y-6">
+            <header className="flex justify-between items-center">
+                <div>
+                    <h2 className="text-3xl font-bold text-white">Bitácora de Incidencias</h2>
+                    <p className="text-gray-400">Seguimiento conductual y comunicación con padres</p>
                 </div>
-                <div className="form-group" style={{ marginBottom:0 }}>
-                  <label className="form-label">Alumno *</label>
-                  <select className="form-control" value={form.alumno_id} onChange={e => onAlumnoChange(e.target.value)} required>
-                    <option value="">Seleccionar alumno...</option>
-                    {alumnosFiltrados.map(a => <option key={a.id} value={a.id}>{a.nombre} {a.apellido} — {a.grupo?.nombre}</option>)}
-                  </select>
-                </div>
-                {alumnoSel && (
-                  <div style={{ marginTop:'12px', padding:'10px 14px', background:'var(--bg-secondary)', borderRadius:'8px', fontSize:'13px' }}>
-                    <strong>Tutor:</strong> {alumnoSel.nombre_padre || 'Sin registro'} &nbsp;|&nbsp;
-                    <strong>Tel:</strong> {alumnoSel.telefono_padre || '—'}
-                  </div>
-                )}
-              </div>
-
-              <div className="card" style={{ marginBottom:'16px' }}>
-                <div className="card-title">📋 2. Tipo y Gravedad</div>
-                <div className="form-group">
-                  <label className="form-label">Tipo de incidencia</label>
-                  <div style={{ display:'flex', gap:'8px', flexWrap:'wrap' }}>
-                    {TIPOS.map(t => (
-                      <button key={t.value} type="button"
-                        className={`btn ${form.tipo === t.value ? 'btn-primary' : 'btn-ghost'} btn-sm`}
-                        onClick={() => setForm(prev => ({...prev, tipo: t.value}))}>
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="form-group" style={{ marginBottom:0 }}>
-                  <label className="form-label">Gravedad</label>
-                  <div style={{ display:'flex', gap:'8px' }}>
-                    {GRAVEDADES.map(g => (
-                      <button key={g.value} type="button"
-                        onClick={() => setForm(prev => ({...prev, gravedad: g.value}))}
-                        style={{ padding:'8px 16px', border:`2px solid ${form.gravedad===g.value ? g.color : 'var(--border)'}`, background: form.gravedad===g.value ? g.bg : 'transparent', color: form.gravedad===g.value ? g.color : 'var(--text-secondary)', borderRadius:'8px', cursor:'pointer', fontWeight:700, fontSize:'13px', transition:'all 0.2s', fontFamily:'inherit' }}>
-                        {g.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="card">
-                <div className="card-title">✏️ 3. Motivo (descripción del docente)</div>
-                <div className="form-group" style={{ marginBottom:0 }}>
-                  <textarea className="form-control" value={form.motivo} onChange={e => setForm(prev => ({...prev, motivo: e.target.value}))}
-                    placeholder="Describe brevemente qué ocurrió... Ej: El alumno llegó 20 minutos tarde sin justificación." rows={4} required />
-                </div>
-                <div style={{ marginTop:'8px' }}>
-                  <label className="form-label">Fecha</label>
-                  <input type="date" className="form-control" value={form.fecha} onChange={e => setForm(prev => ({...prev, fecha: e.target.value}))} required />
-                </div>
-              </div>
-            </div>
-
-            {/* Columna derecha: IA */}
-            <div>
-              <div className="ia-box" style={{ marginBottom:'16px' }}>
-                <div className="card-title" style={{ display:'flex', justifyContent:'space-between' }}>
-                  <span>🤖 4. Texto Generado por IA (Gemini)</span>
-                </div>
-                <p style={{ fontSize:'13px', color:'var(--text-muted)', marginBottom:'16px' }}>
-                  El sistema generará un mensaje formal en español para enviar al padre de familia.
-                </p>
-
-                <button type="button" className="btn btn-primary" onClick={generarIA} disabled={generando || !form.alumno_id || !form.motivo}
-                  style={{ marginBottom:'16px', width:'100%' }}>
-                  {generando ? (
-                    <span style={{ display:'flex', alignItems:'center', gap:'8px', justifyContent:'center' }}>
-                      <div className="ia-dot"></div><div className="ia-dot"></div><div className="ia-dot"></div>
-                      Generando con Gemini...
-                    </span>
-                  ) : '✨ Generar Texto con IA'}
+                <button 
+                    onClick={() => setShowModal(true)}
+                    className="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-red-600/20 flex items-center gap-2"
+                >
+                    <AlertTriangle size={20} /> Registrar Incidencia
                 </button>
+            </header>
 
-                {form.descripcion_ia && (
-                  <>
-                    <label className="form-label">Texto generado (editable)</label>
-                    <textarea className="form-control" value={form.descripcion_ia}
-                      onChange={e => setForm(prev => ({...prev, descripcion_ia: e.target.value}))}
-                      rows={10} style={{ fontSize:'13px', lineHeight:'1.6' }} />
-                  </>
-                )}
-                {!form.descripcion_ia && !generando && (
-                  <div style={{ textAlign:'center', padding:'30px 20px', color:'var(--text-muted)' }}>
-                    <div style={{ fontSize:'36px', marginBottom:'8px' }}>✨</div>
-                    <p>Completa los datos y presiona "Generar texto con IA"</p>
-                  </div>
-                )}
-              </div>
-
-              {/* WhatsApp preview */}
-              {form.descripcion_ia && alumnoSel?.telefono_padre && (
-                <div className="card" style={{ background:'rgba(37,211,102,0.08)', border:'1px solid rgba(37,211,102,0.3)' }}>
-                  <div className="card-title">📱 Vista Previa WhatsApp</div>
-                  <p style={{ fontSize:'13px', color:'var(--text-secondary)', marginBottom:'12px' }}>
-                    Se abrirá WhatsApp Web con el mensaje listo para enviar a <strong style={{color:'#25d366'}}>{alumnoSel.telefono_padre}</strong>
-                  </p>
-                  <a
-                    href={`https://wa.me/${alumnoSel.telefono_padre.replace(/[^0-9]/g,'')}?text=${encodeURIComponent(form.descripcion_ia)}`}
-                    target="_blank" rel="noreferrer"
-                    className="btn btn-whatsapp" style={{ width:'100%', justifyContent:'center' }}>
-                    📲 Abrir WhatsApp Web
-                  </a>
-                </div>
-              )}
-
-              <div style={{ marginTop:'16px' }}>
-                <button type="submit" className="btn btn-success btn-lg" disabled={saving} style={{ width:'100%', justifyContent:'center' }}>
-                  {saving ? '💾 Guardando...' : '💾 Guardar Incidencia'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {/* ─── TAB: HISTORIAL ─── */}
-      {tab === 'lista' && (
-        <div>
-          <div style={{ display:'flex', gap:'12px', marginBottom:'20px', flexWrap:'wrap' }}>
-            <select className="form-control" style={{ width:'200px' }} value={filtroGrupo} onChange={e => setFiltroGrupo(e.target.value)}>
-              <option value="">Todos los grupos</option>
-              {grupos.map(g => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-            </select>
-            <button className="btn btn-ghost" onClick={cargarIncidencias}>🔄 Actualizar</button>
-          </div>
-
-          {loading ? <div className="loading-center"><div className="spinner"></div></div> : (
-            <div className="card">
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr><th>Fecha</th><th>Alumno</th><th>Tipo</th><th>Gravedad</th><th>Motivo</th><th>WhatsApp</th><th>Acción</th></tr>
-                  </thead>
-                  <tbody>
-                    {incidencias.map(inc => (
-                      <tr key={inc.id}>
-                        <td style={{fontSize:'12px'}}>{inc.fecha ? new Date(inc.fecha+'T12:00').toLocaleDateString('es-MX') : '—'}</td>
-                        <td style={{fontWeight:600}}>{inc.alumno?.nombre} {inc.alumno?.apellido}<br/><span style={{fontSize:'11px',color:'var(--text-muted)'}}>{inc.alumno?.grupo?.nombre}</span></td>
-                        <td><span className={`badge ${TIPOS.find(t=>t.value===inc.tipo)?.color||'badge-gray'}`}>{inc.tipo}</span></td>
-                        <td>
-                          {(() => { const g = GRAVEDADES.find(g=>g.value===inc.gravedad); return g ? <span style={{color:g.color,fontWeight:700}}>{g.label}</span> : '—'; })()}
-                        </td>
-                        <td style={{maxWidth:'200px',fontSize:'12px',color:'var(--text-secondary)'}}>{inc.motivo?.substring(0,80)}...</td>
-                        <td>
-                          {inc.enviado_whatsapp
-                            ? <span className="badge badge-green">✅ Enviado</span>
-                            : <span className="badge badge-gray">Pendiente</span>}
-                        </td>
-                        <td>
-                          {inc.alumno?.telefono_padre && (
-                            <button className="btn btn-whatsapp btn-sm" onClick={() => abrirWhatsApp(inc)}>
-                              📲 WhatsApp
+            <div className="grid grid-cols-1 gap-6">
+                {incidencias.length > 0 ? incidencias.map((inc) => (
+                    <div key={inc.id} className="glass p-8 rounded-3xl border-l-4 border-red-500">
+                        <div className="flex justify-between items-start mb-6">
+                            <div className="flex gap-4 items-center">
+                                <div className="w-12 h-12 bg-gray-800 rounded-2xl flex items-center justify-center font-bold text-xl">
+                                    {inc.alumno.nombre.charAt(0)}
+                                </div>
+                                <div>
+                                    <h4 className="text-xl font-bold text-white">{inc.alumno.nombre}</h4>
+                                    <p className="text-sm text-gray-500">{inc.fecha} | {inc.tipo}</p>
+                                </div>
+                                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase 
+                                    ${inc.gravedad === 'leve' ? 'bg-blue-500/10 text-blue-400' : 
+                                      inc.gravedad === 'media' ? 'bg-yellow-500/10 text-yellow-500' : 'bg-red-500/10 text-red-500'}`}>
+                                    {inc.gravedad}
+                                </span>
+                            </div>
+                            
+                            <button 
+                                onClick={() => sendWhatsApp(inc)}
+                                className={`flex items-center gap-2 px-6 py-2 rounded-xl font-bold transition-all
+                                    ${inc.enviado_whatsapp ? 'bg-green-600/10 text-green-400 border border-green-500/30' : 'bg-[#25D366] text-white hover:brightness-110 shadow-lg'}`}
+                            >
+                                {inc.enviado_whatsapp ? <CheckCircle size={18} /> : <MessageCircle size={18} />}
+                                {inc.enviado_whatsapp ? 'Enviado por WhatsApp' : 'Enviar por WhatsApp'}
                             </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {incidencias.length === 0 && (
-                  <div className="empty-state">
-                    <div className="empty-icon">⚡</div>
-                    <h3>Sin incidencias</h3>
-                    <p>No hay incidencias registradas.</p>
-                  </div>
+                            
+                            <button 
+                                onClick={() => handleDeleteClick(inc.id)}
+                                className="p-2 text-gray-700 hover:text-red-400 hover:bg-red-400/10 rounded-xl transition-all"
+                                title="Eliminar Incidencia"
+                            >
+                                <Trash2 size={20} />
+                            </button>
+                        </div>
+
+                        <div className="bg-gray-900/50 p-6 rounded-2xl border border-gray-800">
+                             <p className="text-sm text-blue-400 font-bold uppercase mb-2">Mensaje generado por IA para padres:</p>
+                             <p className="text-gray-300 italic leading-relaxed">"{inc.descripcion_ia || 'Sin descripción IA generada'}"</p>
+                        </div>
+                    </div>
+                )) : (
+                    <div className="glass p-20 text-center rounded-3xl border-2 border-dashed border-gray-800">
+                        <AlertTriangle size={64} className="mx-auto text-gray-800 mb-6" />
+                        <h3 className="text-2xl font-bold text-gray-600">No hay incidencias registradas</h3>
+                        <p className="text-gray-700 mt-2">Usa el botón superior para registrar un nuevo reporte conductual.</p>
+                    </div>
                 )}
-              </div>
             </div>
-          )}
+
+            {showModal && (
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                    <div className="glass w-full max-w-lg p-8 rounded-3xl animate-in zoom-in duration-300">
+                        <h3 className="text-2xl font-bold mb-6 flex items-center gap-3"><AlertTriangle className="text-red-500" /> Nueva Incidencia</h3>
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="col-span-2">
+                                     <label className="block text-sm font-medium text-gray-400 mb-1">Grupo</label>
+                                     <select 
+                                        className="w-full bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none"
+                                        onChange={(e) => setSelectedGroup(groups.find(g => g.id === parseInt(e.target.value)))}
+                                        value={selectedGroup?.id || ''}
+                                     >
+                                        <option value="">Seleccionar Grupo</option>
+                                        {groups.map(g => <option key={g.id} value={g.id}>{g.nombre}</option>)}
+                                     </select>
+                                </div>
+                                <div className="col-span-2 text-white">
+                                     <label className="block text-sm font-medium text-gray-400 mb-1">Alumno</label>
+                                     <select 
+                                        required
+                                        className="w-full bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none"
+                                        onChange={(e) => setFormData({...formData, alumno_id: e.target.value})}
+                                        value={formData.alumno_id}
+                                     >
+                                        <option value="">Seleccionar Alumno</option>
+                                        {alumnos.map(al => <option key={al.id} value={al.id}>{al.nombre}</option>)}
+                                     </select>
+                                </div>
+                                <div>
+                                     <label className="block text-sm font-medium text-gray-400 mb-1">Tipo</label>
+                                     <select 
+                                        className="w-full bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none"
+                                        onChange={(e) => setFormData({...formData, tipo: e.target.value})}
+                                     >
+                                        <option value="conducta">Conducta</option>
+                                        <option value="retardo">Retardo</option>
+                                        <option value="tarea">Incumplimiento Tarea</option>
+                                        <option value="otro">Otro</option>
+                                     </select>
+                                </div>
+                                <div>
+                                     <label className="block text-sm font-medium text-gray-400 mb-1">Gravedad</label>
+                                     <select 
+                                        className="w-full bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none text-white"
+                                        onChange={(e) => setFormData({...formData, gravedad: e.target.value})}
+                                     >
+                                        <option value="leve">Leve</option>
+                                        <option value="media">Media</option>
+                                        <option value="grave">Grave</option>
+                                     </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Motivo (Texto libre)</label>
+                                <textarea 
+                                    required
+                                    className="w-full bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none min-h-[100px]"
+                                    placeholder="Describe brevemente lo ocurrido..."
+                                    onChange={e => setFormData({...formData, motivo: e.target.value})}
+                                />
+                            </div>
+                            <div className="flex gap-4 mt-8">
+                                <button type="button" onClick={() => setShowModal(false)} className="flex-1 px-6 py-3 bg-gray-800 hover:bg-gray-700 text-white font-bold rounded-xl">
+                                    Cancelar
+                                </button>
+                                <button 
+                                    type="submit" 
+                                    disabled={loading}
+                                    className="flex-1 px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl shadow-lg shadow-red-600/20"
+                                >
+                                    {loading ? 'Generando con IA...' : 'Guardar y Generar'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+            <ConfirmModal 
+                isOpen={confirmDelete.isOpen}
+                onClose={() => setConfirmDelete({ isOpen: false, id: null })}
+                onConfirm={confirmDeleteIncidencia}
+                loading={isDeleting}
+                title="¿Eliminar Incidencia?"
+                message="Se borrará el registro de la bitácora permanentemente."
+            />
         </div>
-      )}
-    </div>
-  );
-}
+    );
+};
+
+export default Incidencias;

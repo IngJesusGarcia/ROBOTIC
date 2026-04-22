@@ -1,73 +1,63 @@
 <?php
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GrupoController;
 use App\Http\Controllers\Api\AlumnoController;
-use App\Http\Controllers\Api\AsistenciaController;
 use App\Http\Controllers\Api\PeriodoController;
+use App\Http\Controllers\Api\AsistenciaController;
 use App\Http\Controllers\Api\CalificacionController;
-use App\Http\Controllers\Api\ProyectoController;
 use App\Http\Controllers\Api\IncidenciaController;
-use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\PlaneacionController;
-use App\Http\Controllers\Api\AsistenteController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\EquipoController;
 use App\Http\Controllers\Api\FormaEvaluarController;
+use App\Http\Controllers\Api\AsistenteController;
+use App\Http\Controllers\Api\ReportController;
+
+/*
+|--------------------------------------------------------------------------
+| API Routes
+|--------------------------------------------------------------------------
+*/
 
 Route::prefix('v1')->group(function () {
-
-    // ── Dashboard ────────────────────────────────────────────
+    // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
-    // ── Grupos ───────────────────────────────────────────────
+    // Core CRUDs
     Route::apiResource('grupos', GrupoController::class);
-
-    // ── Alumnos ──────────────────────────────────────────────
-    Route::post('/alumnos/bulk', [AlumnoController::class, 'bulkStore']);
+    Route::post('/alumnos/bulk', [AlumnoController::class, 'storeBulk']);
     Route::apiResource('alumnos', AlumnoController::class);
-
-    // ── Asistencia ───────────────────────────────────────────
-    Route::get('/asistencias',                      [AsistenciaController::class, 'index']);
-    Route::post('/asistencias/bulk',                [AsistenciaController::class, 'bulkStore']);
-    Route::get('/asistencias/alumno/{alumno}',      [AsistenciaController::class, 'porcentajeAlumno']);
-
-    // ── Periodos (Trimestres / Bimestres) ────────────────────
     Route::apiResource('periodos', PeriodoController::class);
+    Route::apiResource('formas-evaluar', FormaEvaluarController::class)->parameters(['formas-evaluar' => 'formaEvaluar']);
+    
+    // Attendance
+    Route::get('/asistencias', [AsistenciaController::class, 'getByDate']);
+    Route::post('/asistencias/bulk', [AsistenciaController::class, 'storeBulk']);
 
-    // ── Calificaciones ───────────────────────────────────────
-    Route::get('/calificaciones/alumno/{alumno}',   [CalificacionController::class, 'porAlumno']);
-    Route::get('/calificaciones/grupo',             [CalificacionController::class, 'porGrupo']);
-    Route::post('/calificaciones/bulk',             [CalificacionController::class, 'bulkStore']);
-    Route::post('/calificaciones/explicacion-ia',   [CalificacionController::class, 'generarExplicacion']);
+    // Grades
+    Route::get('/calificaciones', [CalificacionController::class, 'getByContext']);
+    Route::post('/calificaciones/bulk', [CalificacionController::class, 'storeBulk']);
 
-    // ── Formas de Evaluar ────────────────────────────────────
-    Route::apiResource('formas-evaluar', FormaEvaluarController::class);
-    Route::post('/formas-evaluar/sugerir-ia',       [FormaEvaluarController::class, 'sugerirIA']);
-
-    // ── Planeaciones NEM ─────────────────────────────────────
-    Route::apiResource('planeaciones', PlaneacionController::class);
-    Route::post('/planeaciones/generar-ia',         [PlaneacionController::class, 'generarPlaneacion']);
-
-    // ── Asistente NEM ────────────────────────────────────────
-    Route::post('/asistente-nem',                   [AsistenteController::class, 'chat']);
-
-    // ── Proyectos + Rúbricas ─────────────────────────────────
-    Route::apiResource('proyectos', ProyectoController::class);
-    Route::post('/proyectos/{proyecto}/rubricas',           [ProyectoController::class, 'storeRubrica']);
-    Route::put('/rubricas/{rubrica}',                       [ProyectoController::class, 'updateRubrica']);
-    Route::delete('/rubricas/{rubrica}',                    [ProyectoController::class, 'destroyRubrica']);
-    Route::get('/proyectos/{proyecto}/calificaciones',      [ProyectoController::class, 'calificacionesPorProyecto']);
-    Route::post('/proyectos/calificacion-rubrica',          [ProyectoController::class, 'guardarCalificacionRubrica']);
-
-    // ── Incidencias + IA + WhatsApp ──────────────────────────
-    // IMPORTANTE: rutas específicas ANTES del apiResource para evitar conflicto con {id}
-    Route::post('/incidencias/generar-texto-ia',             [IncidenciaController::class, 'generarTextoIA']);
+    // Incidences
     Route::apiResource('incidencias', IncidenciaController::class);
-    Route::patch('/incidencias/{incidencia}/marcar-enviado', [IncidenciaController::class, 'marcarEnviado']);
-    Route::get('/incidencias/{incidencia}/whatsapp-url',     [IncidenciaController::class, 'whatsappUrl']);
+    Route::post('/incidencias/{id}/whatsapp-sent', [IncidenciaController::class, 'registerWhatsappSent']);
 
-    // ── Reportes PDF ─────────────────────────────────────────
-    Route::get('/reportes/boleta/{alumno}',         [ReporteController::class, 'boletaAlumno']);
-    Route::get('/reportes/grupo/{grupo}',           [ReporteController::class, 'reporteGrupo']);
-    Route::get('/reportes/incidencias',             [ReporteController::class, 'incidencias']);
+    // NEM Planning
+    Route::apiResource('planeaciones', PlaneacionController::class)->parameters(['planeaciones' => 'planeacion']);
+
+    // AI Assistant
+    Route::post('/asistente/chat', [AsistenteController::class, 'chat']);
+
+    // Teams
+    Route::apiResource('equipos', EquipoController::class);
+
+    // Reports
+    Route::get('/reportes/boleta/{alumno}/{periodo}', [ReportController::class, 'boletaAlumno']);
+    Route::get('/reportes/boleta-grupo/{grupo}/{periodo}', [ReportController::class, 'boletaGrupo']);
+    Route::get('/reportes/asistencia/alumno/{alumno}', [ReportController::class, 'asistenciaAlumno']);
+    Route::get('/reportes/asistencia/grupo/{grupo}', [ReportController::class, 'asistenciaGrupo']);
+    Route::get('/reportes/incidencias/alumno/{alumno}', [ReportController::class, 'incidenciasAlumno']);
+    Route::get('/reportes/incidencias/grupo/{grupo}', [ReportController::class, 'incidenciasGrupo']);
 });

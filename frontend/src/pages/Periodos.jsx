@@ -1,174 +1,235 @@
 import { useState, useEffect } from 'react';
 import api from '../api';
+import { Calendar, Plus, Trash2, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import ConfirmModal from '../components/ConfirmModal';
 
 export default function Periodos() {
-  const [grupos, setGrupos] = useState([]);
-  const [grupoSel, setGrupoSel] = useState('');
-  const [periodos, setPeriodos] = useState([]);
-  const [loading, setLoading] = useState(false);
+    const [grupos, setGrupos] = useState([]);
+    const [grupoSel, setGrupoSel] = useState('');
+    const [periodos, setPeriodos] = useState([]);
+    const [loading, setLoading] = useState(false);
+    
+    // Formulario
+    const [nombre, setNombre] = useState('');
+    const [fechaInicio, setFechaInicio] = useState('');
+    const [fechaFin, setFechaFin] = useState('');
+    const [confirmDelete, setConfirmDelete] = useState({ isOpen: false, id: null });
+    const [isDeleting, setIsDeleting] = useState(false);
 
-  // Formulario nuevo periodo
-  const [nombre, setNombre] = useState('');
-  
-  useEffect(() => {
-    api.get('/grupos').then(res => {
-      setGrupos(res.data);
-      if (res.data.length > 0) {
-        setGrupoSel(res.data[0].id);
-      }
-    });
-  }, []);
+    useEffect(() => {
+        api.get('/grupos').then(res => {
+            setGrupos(res.data);
+            if (res.data.length > 0) setGrupoSel(res.data[0].id);
+        });
+    }, []);
 
-  useEffect(() => {
-    if (grupoSel) {
-      cargarPeriodos();
-    }
-  }, [grupoSel]);
+    useEffect(() => {
+        if (grupoSel) cargarPeriodos();
+    }, [grupoSel]);
 
-  const cargarPeriodos = () => {
-    setLoading(true);
-    api.get(`/periodos?grupo_id=${grupoSel}`)
-       .then(res => setPeriodos(res.data))
-       .finally(() => setLoading(false));
-  };
+    const cargarPeriodos = () => {
+        setLoading(true);
+        api.get(`/periodos?grupo_id=${grupoSel}`)
+           .then(res => setPeriodos(res.data))
+           .finally(() => setLoading(false));
+    };
 
-  const crearPeriodo = async (e) => {
-    e.preventDefault();
-    const grupo = grupos.find(g => g.id === Number(grupoSel));
-    if (!grupo) return;
+    const crearPeriodo = async (e) => {
+        e.preventDefault();
+        try {
+            await api.post('/periodos', {
+                grupo_id: grupoSel,
+                nombre: nombre,
+                fecha_inicio: fechaInicio,
+                fecha_fin: fechaFin
+            });
+            setNombre('');
+            setFechaInicio('');
+            setFechaFin('');
+            cargarPeriodos();
+        } catch (err) {
+            alert(err.response?.data?.message || 'Error al crear periodo');
+        }
+    };
 
-    const tipo = grupo.nivel === 'secundaria' ? 'trimestre' : 'bimestre';
+    const handleDeleteClick = (id) => {
+        setConfirmDelete({ isOpen: true, id });
+    };
 
-    try {
-      await api.post('/periodos', {
-        grupo_id: grupo.id,
-        nombre: nombre,
-        tipo: tipo,
-        activo: true
-      });
-      setNombre('');
-      cargarPeriodos();
-    } catch (err) {
-      alert('Error al crear periodo');
-    }
-  };
+    const confirmEliminarPeriodo = async () => {
+        setIsDeleting(true);
+        try {
+            await api.delete(`/periodos/${confirmDelete.id}`);
+            cargarPeriodos();
+            setConfirmDelete({ isOpen: false, id: null });
+        } catch (err) {
+            alert('Error al eliminar');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
-  const eliminarPeriodo = async (id) => {
-    if(window.confirm('¿Eliminar este periodo y TODAS sus calificaciones?')) {
-      try {
-        await api.delete(`/periodos/${id}`);
-        cargarPeriodos();
-      } catch (err) {
-        alert(err.response?.data?.message || 'Error al eliminar');
-      }
-    }
-  }
+    const grupoActual = grupos.find(g => g.id === Number(grupoSel));
 
-  const grupoActual = grupos.find(g => g.id === Number(grupoSel));
+    return (
+        <div className="space-y-6">
+            <header>
+                <h2 className="text-3xl font-bold text-white">Gestión de Periodos</h2>
+                <p className="text-gray-400">Configura trimestres o bimestres por grupo</p>
+            </header>
 
-  return (
-    <div>
-      <div className="module-header">
-        <div>
-          <h2>Configuración de Periodos</h2>
-          <p>Administra los bimestres o trimestres por grupo</p>
-        </div>
-      </div>
-
-      <div className="filters-card">
-        <label>Selecciona un Grupo:</label>
-        <select value={grupoSel} onChange={e => setGrupoSel(e.target.value)}>
-          {grupos.map(g => (
-            <option key={g.id} value={g.id}>{g.nombre} ({g.nivel})</option>
-          ))}
-        </select>
-      </div>
-
-      {grupoActual && (
-        <div className="card" style={{ marginTop: '20px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '15px' }}>
-            <div>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '1.2em' }}>📐</span> Añadir Nuevo Periodo Académico
-              </h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginTop: '5px' }}>
-                Nivel en curso: <strong style={{ color: 'var(--text-primary)' }}>{grupoActual.nivel}</strong>. Se creará estructuralmente como <strong style={{ color: 'var(--accent)' }}>{grupoActual.nivel === 'secundaria' ? 'Trimestre (2 parciales)' : 'Bimestre (1 calificación final)'}</strong>.
-              </p>
-            </div>
-            <span className={`badge ${grupoActual.nivel === 'secundaria' ? 'badge-blue' : 'badge-purple'}`} style={{ padding: '6px 12px', fontSize: '12px' }}>
-              {grupoActual.nivel.toUpperCase()}
-            </span>
-          </div>
-
-          <form onSubmit={crearPeriodo} style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 1fr) auto', gap: '15px', alignItems: 'center' }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <input 
-                type="text" 
-                className="form-control"
-                placeholder="Nombre descriptivo (Ej. Trimestre 1)" 
-                required 
-                value={nombre}
-                onChange={e => setNombre(e.target.value)}
-                style={{ padding: '12px 15px', fontSize: '15px' }}
-              />
-            </div>
-            <button type="submit" className="btn btn-primary" style={{ padding: '12px 24px', height: '100%' }}>
-              ➕ Crear Periodo
-            </button>
-          </form>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="loading-center" style={{ marginTop: '40px' }}>
-          <div className="spinner"></div><p>Cargando periodos...</p>
-        </div>
-      ) : (
-        <div style={{ marginTop: '30px', display: 'flex', flexDirection: 'column', gap: '15px' }}>
-          {periodos.length === 0 ? (
-            <div className="empty-state" style={{ padding: '50px 20px' }}>
-              <div style={{ fontSize: '40px', marginBottom: '15px' }}>📂</div>
-              <p style={{ fontSize: '16px', fontWeight: 'bold' }}>Sin periodos activos</p>
-              <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Usa el formulario superior para crear el primer periodo de este grupo.</p>
-            </div>
-          ) : periodos.map(p => (
-            <div key={p.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'all 0.2s', borderLeft: p.activo ? '4px solid var(--success)' : '4px solid var(--border)' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '18px', color: 'var(--text-primary)' }}>{p.nombre}</h3>
-                  <span className={`badge ${p.activo ? 'badge-green' : 'badge-gray'}`}>
-                    {p.activo ? 'En Curso' : 'Cerrado'}
-                  </span>
-                  <span className="badge badge-yellow">{p.tipo.toUpperCase()}</span>
+            <div className="glass p-6 rounded-2xl flex flex-wrap gap-4 items-center">
+                <div className="flex flex-col gap-1">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">Seleccionar Grupo</label>
+                    <select 
+                        value={grupoSel} 
+                        onChange={e => setGrupoSel(e.target.value)}
+                        className="bg-gray-800 border-gray-700 rounded-xl px-4 py-3 outline-none min-w-[250px] text-white"
+                    >
+                        {grupos.map(g => (
+                            <option key={g.id} value={g.id}>{g.nombre} ({g.nivel})</option>
+                        ))}
+                    </select>
                 </div>
-                
-                {p.evaluaciones_periodo && p.evaluaciones_periodo.length > 0 ? (
-                  <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', display: 'flex', gap: '5px', alignItems: 'center' }}>
-                    <strong>Parciales asignados:</strong> {p.evaluaciones_periodo.map(e => (
-                      <span key={e.id} style={{ background: 'var(--bg-primary)', padding: '2px 8px', borderRadius: '4px', border: '1px solid var(--border)' }}>
-                        {e.nombre}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                   <div style={{ fontSize: '12.5px', color: 'var(--accent-light)' }}>
-                     Calificación final única
-                   </div>
-                )}
-              </div>
-              <button 
-                onClick={() => eliminarPeriodo(p.id)}
-                className="btn" 
-                style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)' }}
-                onMouseOver={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.2)' }}
-                onMouseOut={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)' }}
-              >
-                🗑️ Eliminar
-              </button>
             </div>
-          ))}
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Formulario */}
+                <div className="lg:col-span-1">
+                    <div className="glass p-8 rounded-3xl sticky top-8">
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="p-2 bg-blue-500/20 rounded-lg text-blue-400">
+                                <Plus size={20} />
+                            </div>
+                            <h3 className="text-xl font-bold text-white">Nuevo Periodo</h3>
+                        </div>
+
+                        <form onSubmit={crearPeriodo} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Nombre del Periodo</label>
+                                <input 
+                                    type="text" required 
+                                    className="w-full bg-gray-900/50 border-gray-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 text-white"
+                                    placeholder="Ej. Primer Trimestre"
+                                    value={nombre}
+                                    onChange={e => setNombre(e.target.value)}
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-400 mb-1">Fecha Inicio</label>
+                                    <input 
+                                        type="date" required 
+                                        className="w-full bg-gray-900/50 border-gray-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 text-white"
+                                        value={fechaInicio}
+                                        onChange={e => setFechaInicio(e.target.value)}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-400 mb-1">Fecha Fin</label>
+                                    <input 
+                                        type="date" required 
+                                        className="w-full bg-gray-900/50 border-gray-800 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 text-white"
+                                        value={fechaFin}
+                                        onChange={e => setFechaFin(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            {grupoActual && (
+                                <div className="p-4 bg-gray-900/50 rounded-xl border border-gray-800">
+                                    <p className="text-xs text-gray-500 uppercase font-bold mb-2">Resumen Estructural</p>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-sm text-gray-300">Tipo:</span>
+                                        <span className="px-2 py-1 bg-blue-500/10 text-blue-400 rounded text-xs font-bold uppercase">
+                                            {grupoActual.nivel === 'secundaria' ? 'Trimestre' : 'Bimestre'}
+                                        </span>
+                                    </div>
+                                    {grupoActual.nivel === 'secundaria' && (
+                                        <div className="flex items-center justify-between mt-2">
+                                            <span className="text-sm text-gray-300">Sub-divisiones:</span>
+                                            <span className="text-xs text-gray-400 italic">2 Parciales automáticos</span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            <button 
+                                type="submit" 
+                                className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2"
+                            >
+                                <Plus size={18} /> Crear Periodo
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                {/* Lista */}
+                <div className="lg:col-span-2 space-y-4">
+                    {loading ? (
+                        <div className="flex flex-col items-center justify-center py-20 text-gray-500">
+                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500 mb-4"></div>
+                            <p>Cargando periodos...</p>
+                        </div>
+                    ) : periodos.length === 0 ? (
+                        <div className="glass p-20 text-center rounded-3xl border-2 border-dashed border-gray-800">
+                            <Clock size={48} className="mx-auto text-gray-700 mb-4" />
+                            <h3 className="text-xl font-bold text-gray-500">No hay periodos registrados</h3>
+                            <p className="text-gray-600 mt-2">Crea el primer periodo usando el formulario lateral</p>
+                        </div>
+                    ) : (
+                        periodos.map(p => (
+                            <div key={p.id} className={`glass p-6 rounded-3xl border-l-4 transition-all ${p.activo ? 'border-green-500 bg-green-500/5' : 'border-gray-800 opacity-80'}`}>
+                                <div className="flex justify-between items-start">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-3">
+                                            <h4 className="text-xl font-bold text-white">{p.nombre}</h4>
+                                            {p.activo && (
+                                                <span className="flex items-center gap-1 text-[10px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-black uppercase tracking-widest">
+                                                    <CheckCircle2 size={10} /> Activo
+                                                </span>
+                                            )}
+                                            <span className="text-[10px] bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded-full font-black uppercase tracking-widest">
+                                                {p.tipo}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                                            <span className="flex items-center gap-1"><Calendar size={14} /> {p.fecha_inicio} a {p.fecha_fin}</span>
+                                            <span className="text-xs bg-gray-800 px-2 py-0.5 rounded text-gray-400">Orden: {p.orden}</span>
+                                        </div>
+                                    </div>
+                                    <button 
+                                        onClick={() => handleDeleteClick(p.id)}
+                                        className="p-2 text-gray-600 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all"
+                                    >
+                                        <Trash2 size={18} />
+                                    </button>
+                                </div>
+
+                                {p.evaluaciones_periodo && p.evaluaciones_periodo.length > 0 && (
+                                    <div className="mt-4 pt-4 border-t border-gray-800/50 grid grid-cols-2 gap-4">
+                                        {p.evaluaciones_periodo.map(ev => (
+                                            <div key={ev.id} className="flex items-center gap-2 p-3 bg-gray-900/50 rounded-xl border border-gray-800/50">
+                                                <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                                <span className="text-sm font-medium text-gray-300">{ev.nombre}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+            <ConfirmModal 
+                isOpen={confirmDelete.isOpen}
+                onClose={() => setConfirmDelete({ isOpen: false, id: null })}
+                onConfirm={confirmEliminarPeriodo}
+                loading={isDeleting}
+                title="¿Eliminar Periodo?"
+                message="Se borrarán también todas las evaluaciones y calificaciones asociadas a este periodo."
+            />
         </div>
-      )}
-    </div>
-  );
+    );
 }

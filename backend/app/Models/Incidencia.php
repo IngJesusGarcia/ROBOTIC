@@ -9,20 +9,12 @@ class Incidencia extends Model
 {
     use HasFactory;
 
-    protected $table    = 'incidencias';
-    protected $fillable = [
-        'alumno_id', 'tipo', 'gravedad', 'motivo',
-        'descripcion_ia', 'fecha', 'enviado_whatsapp', 'fecha_envio_whatsapp'
-    ];
+    protected $fillable = ['alumno_id', 'tipo', 'motivo', 'descripcion_ia', 'gravedad', 'fecha', 'enviado_whatsapp', 'fecha_envio_whatsapp'];
 
     protected $casts = [
-        'fecha'               => 'date',
-        'fecha_envio_whatsapp'=> 'datetime',
-        'enviado_whatsapp'    => 'boolean',
+        'enviado_whatsapp' => 'boolean',
+        'fecha_envio_whatsapp' => 'datetime',
     ];
 
-    public function alumno()
-    {
-        return $this->belongsTo(Alumno::class);
-    }
+    public function alumno() { return $this->belongsTo(Alumno::class); }
 }
